@@ -10,15 +10,14 @@ jobs:
       max-parallel: 5
       matrix:
         case: ["228", "9968", "V3207-BLUE", "PPJ-QJM-002-100CT", "44720"]
-        mode: [one_way, free_180]
+        mode: [one_way]
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -q -r requirements.lock.txt
-      - run: OPENBLAS_NUM_THREADS=1 python long_exp.py ${{ matrix.case }} ${{ matrix.mode }} 1 90 1
-      - run: OPENBLAS_NUM_THREADS=1 python long_exp.py ${{ matrix.case }} ${{ matrix.mode }} 2 90 1
+      - run: OPENBLAS_NUM_THREADS=1 python long_exp.py ${{ matrix.case }} ${{ matrix.mode }} 0 75 4
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "${{ matrix.case }}-${{ matrix.mode }}", path: out }

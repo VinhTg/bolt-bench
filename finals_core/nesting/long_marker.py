@@ -114,7 +114,9 @@ def renest_joint(instance: Instance, tile: list[Placement], joint: Joint, mode: 
         wall = wall.intersection(box(-1e6, 0, 1e6, W))
         if loose:
             wall = wall.difference(shapely.union_all([shape[i] for i in loose]).buffer(0.01))
-        walls.append(_trim(_largest(wall), W, side))
+        wall = _largest(wall).buffer(-0.05, join_style="mitre").buffer(0.05, join_style="mitre")      # hairline spikes
+        wall = _largest(wall.intersection(box(-1e6, 0, 1e6, W))).simplify(0.004)
+        walls.append(_trim(wall, W, side))
     order = sorted(loose)
     if not order:
         return joint

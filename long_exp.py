@@ -29,7 +29,7 @@ def evolve(ratio,total,marks,sd):
     return out,n
 def eff(L,k): return round(100*k*I.ratio_area(U)/(L*I.W),3)
 SH=.6;marks=sorted({f*T for f in F}|{SH*f*T for f in F});snap,n=evolve({s:1 for s in U},max(marks),marks,seed*10000)
-S=dict(zip(marks,snap)); N=[2,3] if F==[1.] else [3]
+S=dict(zip(marks,snap)); N=[2,3] if F==[1.] or mode=="one_way" else [3]
 P={k:evolve({s:k for s in U},max(F)*T,[f*T for f in F],seed*10000+5000*(k-1)) for k in N}
 def sq(r,k):
     """[engine length, length after the exact LP] in efficiency; the same LP every arm gets"""
