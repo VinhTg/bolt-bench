@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
-# Build the UNMODIFIED spyrrow v0.10.0 for one CPU level. Only compiler flags differ from the PyPI wheel.
+# Build spyrrow v0.10.0 for one CPU level. The search is upstream's; besides compiler flags, one patch
+# (constructors.patch) lets Python create PlacedItem and StripPackingSolution, to start from an assembled layout.
 #   bash build_spyrrow_native.sh [work dir] [out dir]
 # Env: SIMD=1|0 (sparrow's `simd` feature, default 1), TARGET_CPU (default x86-64-v3 = AVX2 + FMA)
 #      TUNE_CPU (scheduling only, e.g. alderlake), PGO_TRAIN (command that exercises the instrumented build found in
 #      $FINALS_SPYRROW_DIR; then the build is repeated with that profile; needs `rustup component add llvm-tools`)
 # Needs: git, rustc/cargo >= 1.90, Python with pip (the wheel is built for that Python version).
 set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK="${1:-$PWD/_spyrrow}"; OUT="${2:-$PWD/dist}"
 mkdir -p "$WORK"; WORK="$(cd "$WORK" && pwd)"
 SPYRROW_COMMIT=32a8866e73db28ddf6eb1e55ab4a44ea3c697862   # tag v0.10.0
 mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd)"
 if [ ! -d "$WORK/.git" ]; then
     git clone --quiet --depth 1 --branch v0.10.0 https://github.com/PaulDL-RS/spyrrow.git "$WORK"
+    git -C "$WORK" apply --ignore-whitespace "$HERE/constructors.patch"
 fi
 test "$(git -C "$WORK" rev-parse HEAD)" = "$SPYRROW_COMMIT"
 python -m pip install --quiet "maturin>=1.8,<2.0"
