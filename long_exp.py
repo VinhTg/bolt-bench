@@ -28,8 +28,8 @@ def evolve(ratio,total,marks,sd):
         g=sorted((r for t,r in log if t<=m+1.5),key=lambda r:r.length); out.append(g[:3])
     return out,n
 def eff(L,k): return round(100*k*I.ratio_area(U)/(L*I.W),3)
-SH=.6;marks=sorted({f*T for f in F}|{SH*f*T for f in F});snap,n=evolve({s:1 for s in U},max(marks),marks,seed*10000)
-S=dict(zip(marks,snap)); N=[2,3] if F==[1.] or mode=="one_way" else [3]
+SH=.6;marks=sorted({f*T for f in F}|{SH*f*T for f in F}|{.8*f*T for f in F});snap,n=evolve({s:1 for s in U},max(marks),marks,seed*10000)
+S=dict(zip(marks,snap)); N=[2,3]
 P={k:evolve({s:k for s in U},max(F)*T,[f*T for f in F],seed*10000+5000*(k-1)) for k in N}
 def sq(r,k):
     """[engine length, length after the exact LP] in efficiency; the same LP every arm gets"""
@@ -43,6 +43,8 @@ for i,f in enumerate(F):
     k=3;tr=[];t=time.time()
     m=lm.long_marker(I,dict(U),[r.placements for r in S[SH*f*T]],k,mode,time_s=(1-SH)*f*T,workers=4,seed=seed,trace=tr)
     row['joint12']=m and eff(m.length,k);row['mm']=m and round(m.length);row['valid']=bool(m) and not check_marker_strict(I,m.ratio,mode,m.placements);row['trace']=tr;row['wall']=round(time.time()-t,1)
+    m8=lm.long_marker(I,dict(U),[r.placements for r in S[.8*f*T]],k,mode,time_s=.2*f*T,workers=4,seed=seed)
+    row['joint80']=m8 and eff(m8.length,k);row['valid']=row['valid'] and bool(m8) and not check_marker_strict(I,m8.ratio,mode,m8.placements)
     if m: keep.setdefault('joint',[]).append([[p.size,p.piece_id,p.angle,p.tx,p.ty,p.set_id] for p in m.placements])
     print('ROW '+json.dumps(row),flush=True)
 os.makedirs('out',exist_ok=True);json.dump(keep,open(f'out/{case}_{mode}_{seed}.json','w'))
