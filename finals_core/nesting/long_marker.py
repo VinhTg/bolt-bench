@@ -186,6 +186,8 @@ def long_marker(instance: Instance, ratio: dict[str, int], tiles: list[list[Plac
     end = time.perf_counter() + time_s
     slots = max(1, workers // 2)
     long_ratio = {s: c * k for s, c in ratio.items()}
+    squeezed = [squeeze(instance, ratio, t, mode, 5.0, workers, custom_piece_angles) for t in tiles]
+    tiles = [m.placements if m else t for m, t in zip(squeezed, tiles)]
     lengths = [marker_length(t) for t in tiles]
     plain = [slide_joint(instance, t) for t in tiles]
     best = list(plain)

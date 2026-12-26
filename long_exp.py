@@ -29,15 +29,21 @@ def evolve(ratio,total,marks,sd):
     return out,n
 def eff(L,k): return round(100*k*I.ratio_area(U)/(L*I.W),3)
 SH=.6;marks=sorted({f*T for f in F}|{SH*f*T for f in F});snap,n=evolve({s:1 for s in U},max(marks),marks,seed*10000)
-S=dict(zip(marks,snap))
-P,np_=evolve({s:3 for s in U},max(F)*T,[f*T for f in F],seed*10000+5000)
-os.makedirs('out',exist_ok=True)
-json.dump({str(m):[[[p.size,p.piece_id,p.angle,p.tx,p.ty,p.set_id] for p in r.placements] for r in v] for m,v in S.items()},open(f'out/{case}_{mode}_{seed}.json','w'))
+S=dict(zip(marks,snap)); N=[2,3] if F==[1.] else [3]
+P={k:evolve({s:k for s in U},max(F)*T,[f*T for f in F],seed*10000+5000*(k-1)) for k in N}
+def sq(r,k):
+    """[engine length, length after the exact LP] in efficiency; the same LP every arm gets"""
+    if not r: return None
+    m=lm.squeeze(I,r.ratio,r.placements,mode,20,4); m and keep.setdefault(str(k),[]).append([[p.size,p.piece_id,p.angle,p.tx,p.ty,p.set_id] for p in m.placements])
+    return [eff(r.length,k),m and eff(min(m.length,r.length),k)]
+keep={}
 for i,f in enumerate(F):
-    row=dict(case=case,mode=mode,seed=seed,T=f*T,tile=eff(S[f*T][0].length,1),tile06=eff(S[SH*f*T][0].length,1),plain12=eff(P[i][0].length,3) if P[i] else None,nests=[n,np_])
-    for k in (3,):
-        tr=[];t=time.time()
-        m=lm.long_marker(I,dict(U),[r.placements for r in S[SH*f*T]],k,mode,time_s=(1-SH)*f*T,workers=4,seed=seed,trace=tr)
-        row[f'joint{k}']=m and eff(m.length,k);row['valid']=bool(m) and not check_marker_strict(I,m.ratio,mode,m.placements);row['trace']=tr;row['wall']=round(time.time()-t,1)
+    row=dict(case=case,mode=mode,seed=seed,T=f*T,tile=sq(S[f*T][0],1),tile06=sq(S[SH*f*T][0],1),nests=[n]+[P[k][1] for k in N])
+    for k in N: row[f'plain{4*k}']=sq(P[k][0][i][0] if P[k][0][i] else None,k)
+    k=3;tr=[];t=time.time()
+    m=lm.long_marker(I,dict(U),[r.placements for r in S[SH*f*T]],k,mode,time_s=(1-SH)*f*T,workers=4,seed=seed,trace=tr)
+    row['joint12']=m and eff(m.length,k);row['mm']=m and round(m.length);row['valid']=bool(m) and not check_marker_strict(I,m.ratio,mode,m.placements);row['trace']=tr;row['wall']=round(time.time()-t,1)
+    if m: keep.setdefault('joint',[]).append([[p.size,p.piece_id,p.angle,p.tx,p.ty,p.set_id] for p in m.placements])
     print('ROW '+json.dumps(row),flush=True)
+os.makedirs('out',exist_ok=True);json.dump(keep,open(f'out/{case}_{mode}_{seed}.json','w'))
 os._exit(0)
