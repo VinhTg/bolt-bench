@@ -43,7 +43,7 @@ jobs:
       matrix:
         case: ["9968", "228", V3207-BLUE, PPJ-QJM-002-100CT]
         mode: [one_way, free_180]
-        what: [tp, w, p, warm]
+        what: [tp, w, p, warm, q1, q2]
     steps:
       - uses: actions/checkout@v4
         with: { ref: main, persist-credentials: false }
@@ -69,6 +69,8 @@ jobs:
             tp)   $B tp "$CASE" "$MODE" "$F" pypi=$P/pypi simd=$P/simd pgo=$P/pgo ;;
             w)    $B w "$CASE" "$MODE" $R2 6 12 "$F" simd=$P/simd ;;
             p)    $B p "$CASE" "$MODE" $R2 8 12 "$F" simd=$P/simd ;;
+            q1)   $B q "$CASE" "$MODE" $R1 10 12 "$F" pypi=$P/pypi simd=$P/simd ;;
+            q2)   $B q "$CASE" "$MODE" $R2 10 12 "$F" pypi=$P/pypi simd=$P/simd ;;
             warm) $B q "$CASE" "$MODE" $R1 16 5 "$F" pypi=$P/pypi simd=$P/simd ;;
           esac
       - uses: actions/upload-artifact@v4

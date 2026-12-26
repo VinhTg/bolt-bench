@@ -6,6 +6,7 @@ All arms of one seed run side by side (2 at a time), each in its own process.
 """
 import json, os, subprocess, sys, threading, time
 sys.path.insert(0, os.getcwd())
+ENGINE = {"poly_simpl_tolerance": 1e-4}     # what finals_core/optimizer.py passes
 
 
 def ratio(text):
@@ -18,11 +19,11 @@ def child(kind, case, mode, rat, seed, seconds, workers, extra):
     inst = load_instance(f"finals_data/{case}.json")
     row = {"case": case, "mode": mode, "ratio": rat, "seed": seed, "workers": workers}
     if kind == "q":
-        r = E.nest_marker(inst, E.NestRequest(ratio(rat), mode, seconds, seed=seed, workers=workers, spyrrow_kwargs=extra or None))
+        r = E.nest_marker(inst, E.NestRequest(ratio(rat), mode, seconds, seed=seed, workers=workers, spyrrow_kwargs={**ENGINE, **extra}))
         row.update(eff=100 * r.efficiency, engine_s=r.meta["spyrrow_s"], attempts=r.meta["attempts"], module=r.meta["engine_info"]["module"])
         if seconds < 10:   # warm start, as the solver does it: continue the engine's own result
             try:
-                c = E.nest_marker(inst, E.NestRequest(ratio(rat), mode, 2, seed=seed, workers=workers, continue_from=r))
+                c = E.nest_marker(inst, E.NestRequest(ratio(rat), mode, 2, seed=seed, workers=workers, continue_from=r, spyrrow_kwargs=ENGINE))
                 row.update(warm_eff=100 * c.efficiency, warm_attempts=c.meta["attempts"])
             except E.NestError as exc:
                 row["warm_error"] = str(exc)[:300]
@@ -31,7 +32,7 @@ def child(kind, case, mode, rat, seed, seconds, workers, extra):
         items = [sp.Item(s.item_id, [tuple(v) for v in inst.piece(s.size, s.piece_id).vertices], s.demand, [float(a) for a in s.angles])
                  for s in E.build_specs(inst, ratio(rat), mode)]
         q, ev, stop = sp.ProgressQueue(detailed=True, max_events=1000000), [], threading.Event()
-        cfg = sp.StripPackingConfig(min_items_separation=0.01, total_computation_time=int(seconds), num_workers=workers, seed=seed, early_termination=False)
+        cfg = sp.StripPackingConfig(min_items_separation=0.01, total_computation_time=int(seconds), num_workers=workers, seed=seed, early_termination=False, **ENGINE)
         sol = sp.StripPackingInstance("tp", float(inst.W), items).solve(cfg, q)
         ev = [e for e in q.drain_events() if isinstance(e, sp.SeparationResultEvent)]
         n, t = sum(e.total_evals for e in ev), sum(e.elapsed_seconds for e in ev)
@@ -73,7 +74,7 @@ def main(v):
                     collect((name, 0), p, rows, out)
     elif v[0] == "p":       # one engine, one changed setting per arm
         case, mode, rat, seeds, seconds, out, arm = *v[1:7], v[7].split("=", 1)
-        arms = [("base", {}), ("simpl3e-4", {"poly_simpl_tolerance": 3e-4}), ("simpl3e-3", {"poly_simpl_tolerance": 3e-3}),
+        arms = [("base", {}), ("simpl1e-3", {"poly_simpl_tolerance": 1e-3}), ("simpl3e-4", {"poly_simpl_tolerance": 3e-4}),
                 ("cont25", {"n_container_samples": 25}), ("cont100", {"n_container_samples": 100}),
                 ("foc12", {"n_focussed_samples": 12}), ("foc50", {"n_focussed_samples": 50}), ("base_again", {})]
         for seed in range(int(seeds)):
