@@ -10,7 +10,7 @@ jobs:
       max-parallel: 5
       matrix:
         case: ["228", "9968", "V3207-BLUE", "PPJ-QJM-002-100CT", "44720"]
-        mode: [one_way]
+        mode: [free_180]
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
