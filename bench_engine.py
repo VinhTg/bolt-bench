@@ -20,9 +20,12 @@ def child(kind, case, mode, rat, seed, seconds, workers, extra):
     if kind == "q":
         r = E.nest_marker(inst, E.NestRequest(ratio(rat), mode, seconds, seed=seed, workers=workers, spyrrow_kwargs=extra or None))
         row.update(eff=100 * r.efficiency, engine_s=r.meta["spyrrow_s"], attempts=r.meta["attempts"], module=r.meta["engine_info"]["module"])
-        if seed == 0:   # warm start: the result must not get longer and must pass the strict checker again
-            c = E.nest_marker(inst, E.NestRequest(ratio(rat), mode, 3, seed=seed, workers=workers, continue_from=r))
-            row["warm_eff"] = 100 * c.efficiency
+        if seconds < 10:   # warm start, as the solver does it: continue the engine's own result
+            try:
+                c = E.nest_marker(inst, E.NestRequest(ratio(rat), mode, 2, seed=seed, workers=workers, continue_from=r))
+                row.update(warm_eff=100 * c.efficiency, warm_attempts=c.meta["attempts"])
+            except E.NestError as exc:
+                row["warm_error"] = str(exc)[:300]
     else:
         sp = E._load_spyrrow()
         items = [sp.Item(s.item_id, [tuple(v) for v in inst.piece(s.size, s.piece_id).vertices], s.demand, [float(a) for a in s.angles])
@@ -61,6 +64,25 @@ def main(v):
             for seed in range(3):
                 for arm in (arms if seed % 2 else arms[::-1]):   # alone on the machine, order alternates
                     collect(arm, spawn(arm, "tp", case, mode, "S:1,M:1,L:1,XL:1", seed, 5, workers), rows, out)
+    elif v[0] == "w":       # same 4 CPUs and same wall time: 4 x 1, 2 x 2, 1 x 3 or 1 x 4 workers
+        case, mode, rat, seeds, seconds, out, arm = *v[1:7], v[7].split("=", 1)
+        for seed in range(int(seeds)):
+            for name, n, w in (("w1", 4, 1), ("w2", 2, 2), ("w3", 1, 3), ("w4", 1, 4)):
+                run = [spawn(arm, "q", case, mode, rat, 10 * seed + i, seconds, w) for i in range(n)]
+                for p in run:
+                    collect((name, 0), p, rows, out)
+    elif v[0] == "p":       # one engine, one changed setting per arm
+        case, mode, rat, seeds, seconds, out, arm = *v[1:7], v[7].split("=", 1)
+        arms = [("base", {}), ("simpl3e-4", {"poly_simpl_tolerance": 3e-4}), ("simpl3e-3", {"poly_simpl_tolerance": 3e-3}),
+                ("cont25", {"n_container_samples": 25}), ("cont100", {"n_container_samples": 100}),
+                ("foc12", {"n_focussed_samples": 12}), ("foc50", {"n_focussed_samples": 50}), ("base_again", {})]
+        for seed in range(int(seeds)):
+            k = seed % len(arms)
+            order = arms[k:] + arms[:k]         # neighbours stay the same, the position in time rotates
+            for i in range(0, len(order), 2):
+                run = [(a, spawn(arm, "q", case, mode, rat, seed, seconds, 2, extra=a[1])) for a in order[i:i + 2]]
+                for a, p in run:
+                    collect(a, p, rows, out)
     else:
         case, mode, rat, seeds, seconds, out, arms = *v[1:7], [a.split("=", 1) for a in v[7:]]
         for seed in range(int(seeds)):

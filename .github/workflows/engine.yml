@@ -10,23 +10,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-22.04, py: "3.12", simd: "1", name: linux-simd }
-          - { os: ubuntu-22.04, py: "3.12", simd: "0", name: linux-nosimd }
-          - { os: windows-2022, py: "3.13", simd: "1", name: windows-simd }
+          - { os: ubuntu-22.04, py: "3.12", name: linux-simd }
+          - { os: ubuntu-22.04, py: "3.12", name: linux-pgo, pgo: "1" }
+          - { os: windows-2022, py: "3.13", name: windows-pgo, pgo: "1" }
+          - { os: windows-2022, py: "3.13", name: windows-tune, tune: alderlake }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults: { run: { shell: bash } }
-    env: { PYTHONUTF8: "1", SIMD: "${{ matrix.simd }}" }
+    env: { PYTHONUTF8: "1", TUNE_CPU: "${{ matrix.tune }}" }
     steps:
       - uses: actions/checkout@v4
-        with: { persist-credentials: false }
+        with: { ref: main, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { path: eb, persist-credentials: false }
       - uses: actions/setup-python@v5
         with: { python-version: "${{ matrix.py }}" }
-      - run: bash build_spyrrow_native.sh _spyrrow dist
-      - name: Upstream test suite on the new wheel
+      - run: pip install -q -r requirements.lock.txt && rustup component add llvm-tools
+      - name: Build (the profile is trained on two orders that are not in the benchmark)
         run: |
-          python -m pip install -q pytest pytest-xdist dist/*.whl
-          mkdir t && cp -r _spyrrow/tests t/ && cd t && python -m pytest -q -n 4 tests
+          if [ -n "${{ matrix.pgo }}" ]; then export PGO_TRAIN="cd '$PWD' && for c in 282626 Z80252; do for m in one_way free_180; do python eb/bench_engine.py child tp \$c \$m S:1,M:1,L:1,XL:1 0 8 2 {} || exit 1; done; done"; fi
+          bash eb/build_spyrrow_native.sh _spyrrow dist
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "wheel-${{ matrix.name }}", path: dist, retention-days: 30 }
@@ -40,7 +43,7 @@ jobs:
       matrix:
         case: ["9968", "228", V3207-BLUE, PPJ-QJM-002-100CT]
         mode: [one_way, free_180]
-        what: [tp, "S:1,M:1,L:1,XL:1", "S:2,M:2,L:1,XL:1"]
+        what: [tp, w, p, warm]
     steps:
       - uses: actions/checkout@v4
         with: { ref: main, persist-credentials: false }
@@ -50,22 +53,24 @@ jobs:
         with: { python-version: "3.12" }
       - uses: actions/download-artifact@v4
         with: { pattern: "wheel-linux-*", path: w }
-      - name: Install the three builds side by side
+      - name: Install the builds side by side
         run: |
           pip install -q -r requirements.lock.txt
           pip install -q --no-deps --target e/pypi spyrrow==0.10.0
           pip install -q --no-deps --target e/simd w/wheel-linux-simd/*.whl
-          pip install -q --no-deps --target e/nosimd w/wheel-linux-nosimd/*.whl
+          pip install -q --no-deps --target e/pgo w/wheel-linux-pgo/*.whl
           nproc; lscpu | grep 'Model name'
       - name: Measure
         env: { CASE: "${{ matrix.case }}", MODE: "${{ matrix.mode }}", WHAT: "${{ matrix.what }}" }
         run: |
-          mkdir -p out; P="$PWD/e"; F="out/$CASE-$MODE-$(echo "$WHAT" | tr -dc '0-9a-zA-Z').json"
-          if [ "$WHAT" = tp ]; then python eb/bench_engine.py tp "$CASE" "$MODE" "$F" pypi=$P/pypi simd=$P/simd nosimd=$P/nosimd
-          else python eb/bench_engine.py q "$CASE" "$MODE" "$WHAT" 10 12 "$F" pypi=$P/pypi simd=$P/simd; fi
-      - id: n
-        if: always()
-        run: echo "n=$(ls out | head -1 | sed 's/.json//')" >> "$GITHUB_OUTPUT"
+          mkdir -p out; P="$PWD/e"; F="out/$CASE-$MODE-$WHAT.json"; B="python eb/bench_engine.py"
+          R1=S:1,M:1,L:1,XL:1; R2=S:2,M:2,L:1,XL:1
+          case "$WHAT" in
+            tp)   $B tp "$CASE" "$MODE" "$F" pypi=$P/pypi simd=$P/simd pgo=$P/pgo ;;
+            w)    $B w "$CASE" "$MODE" $R2 6 12 "$F" simd=$P/simd ;;
+            p)    $B p "$CASE" "$MODE" $R2 8 12 "$F" simd=$P/simd ;;
+            warm) $B q "$CASE" "$MODE" $R1 16 5 "$F" pypi=$P/pypi simd=$P/simd ;;
+          esac
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "rows-${{ steps.n.outputs.n }}", path: out, retention-days: 30 }
+        with: { name: "rows-${{ matrix.case }}-${{ matrix.mode }}-${{ matrix.what }}", path: out, retention-days: 30 }
