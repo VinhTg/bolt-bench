@@ -4,17 +4,21 @@ permissions: { contents: read }
 jobs:
   run:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     strategy:
       fail-fast: false
+      max-parallel: 5
       matrix:
-        case: ["228", "232161", "282626", "44720", "54304", "9968", "IN51", "PPJ-QJM-002-100CT", "V3207-BLUE", "Z80252"]
-        arm: ["0", "auto"]
-        seed: [0, 1]
+        case: ["228", "9968", "V3207-BLUE", "PPJ-QJM-002-100CT", "44720"]
+        mode: [one_way, free_180]
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -q -r requirements.lock.txt
-      - run: OPENBLAS_NUM_THREADS=1 python ablate.py ${{ matrix.arm }} ${{ matrix.case }} ${{ matrix.seed }} 240 one_way,bundle_one_way,free_180 ${{ matrix.arm }}
+      - run: OPENBLAS_NUM_THREADS=1 python long_exp.py ${{ matrix.case }} ${{ matrix.mode }} 1 90 1
+      - run: OPENBLAS_NUM_THREADS=1 python long_exp.py ${{ matrix.case }} ${{ matrix.mode }} 0 90 1,4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "${{ matrix.case }}-${{ matrix.mode }}", path: out }
