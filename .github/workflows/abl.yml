@@ -7,10 +7,11 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      max-parallel: 10
       matrix:
         case: ["228", "232161", "282626", "44720", "54304", "9968", "IN51", "PPJ-QJM-002-100CT", "V3207-BLUE", "Z80252"]
-        arm: ["240", "285"]
-        seed: [6, 7]
+        arm: [cap170, cap270]
+        seed: [8, 9]
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }

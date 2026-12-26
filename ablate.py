@@ -1,10 +1,12 @@
-"""Same algorithm, 240 s against 285 s (hard limit 300 s): ablate.py CASE SEED ARM"""
+"""Same algorithm, markers of up to 270 pieces instead of 170, 240 s: ablate.py CASE SEED ARM"""
 import json, os, sys, time
 from finals_core.checker import check_solution
 from finals_core.pipeline import THETA_SHARE, choose_theta, solve_order
 from finals_core.schema import load_instance, rotate_instance
-case, seed, arm = sys.argv[1], int(sys.argv[2]), sys.argv[3]; seconds = float(arm)
-for mode in ("free_180", "one_way", "bundle_one_way"):
+case, seed, arm = sys.argv[1], int(sys.argv[2]), sys.argv[3]; seconds = 240.0
+from finals_core import optimizer as o
+if arm == "cap270": o.PIECES_PER_MARKER = 270
+for mode in ("one_way", "bundle_one_way"):
     t = time.perf_counter(); inst = load_instance(f"finals_data/{case}.json")
     theta, start = choose_theta(inst, mode, time_s=THETA_SHARE * seconds, seed=seed); inst = rotate_instance(inst, theta)
     res = solve_order(inst, mode, profile="max", seed=seed, time_budget_s=seconds - (time.perf_counter() - t), start=start)
