@@ -1,0 +1,71 @@
+name: engine
+on:
+  push:
+    branches: [engine-build]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, py: "3.12", simd: "1", name: linux-simd }
+          - { os: ubuntu-22.04, py: "3.12", simd: "0", name: linux-nosimd }
+          - { os: windows-2022, py: "3.13", simd: "1", name: windows-simd }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults: { run: { shell: bash } }
+    env: { PYTHONUTF8: "1", SIMD: "${{ matrix.simd }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ matrix.py }}" }
+      - run: bash build_spyrrow_native.sh _spyrrow dist
+      - name: Upstream test suite on the new wheel
+        run: |
+          python -m pip install -q pytest pytest-xdist dist/*.whl
+          mkdir t && cp -r _spyrrow/tests t/ && cd t && python -m pytest -q -n 4 tests
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "wheel-${{ matrix.name }}", path: dist, retention-days: 30 }
+  measure:
+    needs: build
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        case: ["9968", "228", V3207-BLUE, PPJ-QJM-002-100CT]
+        mode: [one_way, free_180]
+        what: [tp, "S:1,M:1,L:1,XL:1", "S:2,M:2,L:1,XL:1"]
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { path: eb, persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/download-artifact@v4
+        with: { pattern: "wheel-linux-*", path: w }
+      - name: Install the three builds side by side
+        run: |
+          pip install -q -r requirements.lock.txt
+          pip install -q --no-deps --target e/pypi spyrrow==0.10.0
+          pip install -q --no-deps --target e/simd w/wheel-linux-simd/*.whl
+          pip install -q --no-deps --target e/nosimd w/wheel-linux-nosimd/*.whl
+          nproc; lscpu | grep 'Model name'
+      - name: Measure
+        env: { CASE: "${{ matrix.case }}", MODE: "${{ matrix.mode }}", WHAT: "${{ matrix.what }}" }
+        run: |
+          mkdir -p out; P="$PWD/e"; F="out/$CASE-$MODE-$(echo "$WHAT" | tr -dc '0-9a-zA-Z').json"
+          if [ "$WHAT" = tp ]; then python eb/bench_engine.py tp "$CASE" "$MODE" "$F" pypi=$P/pypi simd=$P/simd nosimd=$P/nosimd
+          else python eb/bench_engine.py q "$CASE" "$MODE" "$WHAT" 10 12 "$F" pypi=$P/pypi simd=$P/simd; fi
+      - id: n
+        if: always()
+        run: echo "n=$(ls out | head -1 | sed 's/.json//')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "rows-${{ steps.n.outputs.n }}", path: out, retention-days: 30 }
