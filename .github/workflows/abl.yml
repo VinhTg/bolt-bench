@@ -17,4 +17,4 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -q -r requirements.lock.txt
-      - run: PYTHONPATH=. OPENBLAS_NUM_THREADS=1 python sets4.py ${{ matrix.case }} ${{ matrix.seed }} bundle_one_way
+      - run: PYTHONPATH=. OPENBLAS_NUM_THREADS=1 python sets4.py ${{ matrix.case }} ${{ matrix.seed }} one_way
