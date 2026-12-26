@@ -1,0 +1,19 @@
+name: ablation
+on: { push: { branches: ["abl-*"] } }
+permissions: { contents: read }
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        case: ["228", "232161", "282626", "44720", "54304", "9968", "IN51", "PPJ-QJM-002-100CT", "V3207-BLUE", "Z80252"]
+        arm: [base, t1, short, fresh3, focus]
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q -r requirements.lock.txt
+      - run: OPENBLAS_NUM_THREADS=1 python ablate.py ${{ matrix.arm }} ${{ matrix.case }} 0 240 one_way,free_180 0
