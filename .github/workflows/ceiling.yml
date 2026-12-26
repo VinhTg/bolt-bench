@@ -1,0 +1,23 @@
+name: ceiling
+on: { push: { branches: ["ceiling-*"] } }
+permissions: { contents: read }
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        case: ["228", "9968", "V3207-BLUE", "PPJ-QJM-002-100CT", "232161", "44720"]
+        mode: [one_way, free_180]
+        theta: ["0"]
+        include:
+          - { case: "9968", mode: one_way, theta: "90" }
+          - { case: "9968", mode: free_180, theta: "90" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q -r requirements.lock.txt
+      - run: OPENBLAS_NUM_THREADS=1 python ceiling.py ${{ matrix.case }} ${{ matrix.mode }} ${{ matrix.theta }} 900
