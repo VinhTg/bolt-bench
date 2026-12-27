@@ -1,0 +1,34 @@
+name: dev3-105
+on:
+  push:
+    branches: ["dev3-105*"]
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        mode: [one_way, bundle_one_way, free_180]
+        seed: [0, 1, 2]
+        limits: [none, "80ply-8m"]
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q -r requirements.lock.txt
+      - run: |
+          nproc; mkdir -p out
+          EXTRA=""; if [ "${{ matrix.limits }}" != none ]; then EXTRA="--max-plies 80 --max-table-len 8000"; fi
+          N=${{ matrix.limits }}__${{ matrix.mode }}__s${{ matrix.seed }}
+          python -m finals_core.pipeline finals_data/dev3-105-pcs.json --mode ${{ matrix.mode }} --profile max --theta auto \
+            --workers 4 --seed ${{ matrix.seed }} $EXTRA --out out/$N.json --report out/$N.report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "${{ matrix.limits }}-${{ matrix.mode }}-${{ matrix.seed }}", path: out, retention-days: 14 }
